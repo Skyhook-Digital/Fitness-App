@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { formVideoUrl } from '../../db/exercises';
 import {
-  addSet, awardSticker, deleteSet, deleteWorkout, exerciseHistory, finishWorkout, getProfile, getUnit, getWorkout, listSets,
+  addSet, awardSticker, completeProgramWorkout, deleteSet, deleteWorkout, exerciseHistory, finishWorkout, getProfile, getUnit, getWorkout, listSets,
   listWorkoutExercises, removeWorkoutExercise, revokeStickersForSet, setDone, stickerKeys, toLogged, updateSet, updateWorkout,
   type SetRow, type Workout, type WorkoutExercise,
 } from '../../db/queries';
@@ -116,7 +116,7 @@ export default function WorkoutScreen() {
   const finish = () =>
     ask('Finish workout?', 'You can still edit it from the logbook.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Finish', onPress: async () => { await finishWorkout(db, id); router.back(); } },
+      { text: 'Finish', onPress: async () => { await finishWorkout(db, id); await completeProgramWorkout(db, id); router.back(); } },
     ]);
   const discard = () =>
     ask('Delete this workout?', 'All its sets are removed. This cannot be undone.', [
@@ -148,6 +148,7 @@ export default function WorkoutScreen() {
               </Pressable>
               <Chip title="▶ How to" onPress={() => Linking.openURL(formVideoUrl(b.name))} />
             </View>
+            {b.plan ? <Text style={st.plan}>{b.plan}</Text> : null}
             {(['warmup', 'main', 'backoff'] as SetKind[]).map((kind) => {
               const rows = b.sets.filter((x) => x.kind === kind);
               if (!rows.length) return null;
@@ -156,7 +157,7 @@ export default function WorkoutScreen() {
                   <Text style={st.grp}>{kind === 'warmup' ? 'Warm-up' : kind === 'main' ? 'Main sets' : 'Back-off'}</Text>
                   {rows.map((x, i) => (
                     <SetLine key={x.id} set={x} label={kind === 'warmup' ? `W${i + 1}` : kind === 'backoff' ? `B${i + 1}` : `${i + 1}`}
-                      unit={unit} pr={prs[x.id]} onToggle={(f) => toggle(b, x, f)}
+                      unit={unit} pr={prs[x.id]} barbell={b.equipment === 'barbell'} onToggle={(f) => toggle(b, x, f)}
                       onSave={async (f) => { await updateSet(db, x.id, f); load(); }}
                       onDelete={async () => { await deleteSet(db, x.id); load(); }} />
                   ))}
@@ -189,8 +190,8 @@ export default function WorkoutScreen() {
 }
 
 type Fields = { weight: number; reps: number; rpe: number | null; note: string | null };
-function SetLine({ set, label, unit, pr, onToggle, onSave, onDelete }: {
-  set: SetRow; label: string; unit: 'lb' | 'kg'; pr?: string;
+function SetLine({ set, label, unit, pr, barbell, onToggle, onSave, onDelete }: {
+  set: SetRow; label: string; unit: 'lb' | 'kg'; pr?: string; barbell: boolean;
   onToggle: (f: Fields) => void; onSave: (f: Fields) => void; onDelete: () => void;
 }) {
   const [weight, setWeight] = useState(String(set.weight || ''));
@@ -216,7 +217,7 @@ function SetLine({ set, label, unit, pr, onToggle, onSave, onDelete }: {
           <TextInput value={rpe} onChangeText={setRpe} onBlur={save} placeholder="RPE" placeholderTextColor={C.dim} keyboardType="decimal-pad" style={[st.in, st.rpe]} accessibilityLabel={`Set ${label} RPE`} />
         )}
         <View style={{ flex: 1, alignItems: 'center' }}>
-          {pr ? <Stamp text={pr.toUpperCase()} size={11} /> : <Barbell weight={Number(weight) || 0} unit={unit} width={74} height={24} />}
+          {pr ? <Stamp text={pr.toUpperCase()} size={11} /> : barbell ? <Barbell weight={Number(weight) || 0} unit={unit} width={74} height={24} /> : null}
         </View>
         <Pressable onPress={() => setShowNote((v) => !v)} hitSlop={8} accessibilityLabel="Note">
           <Text style={[st.noteBtn, note ? { color: C.chalk } : null]}>✎</Text>
@@ -238,6 +239,7 @@ const st = StyleSheet.create({
   meta: { color: C.steel, fontFamily: F.body, fontSize: 13, marginLeft: 'auto' },
   exHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, marginBottom: 4 },
   exName: { color: C.ink, fontFamily: F.display, fontSize: 20, textTransform: 'uppercase' },
+  plan: { color: C.chalk, fontFamily: F.body, fontSize: 13, paddingHorizontal: 4, marginBottom: 2 },
   grp: { color: C.steel, fontFamily: F.bodySemi, fontSize: 12, marginTop: 8, marginBottom: 2, paddingHorizontal: 4 },
   set: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 4, borderRadius: 8 },
   setOpen: { backgroundColor: C.cardHi },

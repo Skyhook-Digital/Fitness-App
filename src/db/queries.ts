@@ -1,15 +1,17 @@
 import type { SQLiteDatabase } from './sqlite';
 import type { LoggedSet, SetKind } from '../lib/strength';
+import { advance, getTemplate, nextSession, skipDay, type ProgramState, type Session } from '../lib/programs';
+import { DEFAULT_HOME, swapFor } from '../lib/swaps';
 
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 export type Exercise = { id: string; name: string; muscle: string; pattern: string; equipment: string };
-export type Workout = { id: string; title: string; location: 'gym' | 'home'; started_at: number; ended_at: number | null; notes: string | null };
+export type Workout = { id: string; title: string; location: 'gym' | 'home'; started_at: number; ended_at: number | null; notes: string | null; program_id?: string | null };
 export type SetRow = {
   id: string; workout_exercise_id: string; kind: SetKind; position: number;
   weight: number; reps: number; rpe: number | null; done: number; note: string | null; completed_at: number | null;
 };
-export type WorkoutExercise = { id: string; workout_id: string; exercise_id: string; position: number; name: string };
+export type WorkoutExercise = { id: string; workout_id: string; exercise_id: string; position: number; name: string; plan: string | null; equipment: string };
 export type WorkoutSummary = Workout & { set_count: number; volume: number; exercises: string | null };
 
 export const toLogged = (r: SetRow): LoggedSet => ({
@@ -65,7 +67,7 @@ export const listWorkoutsSince = (db: SQLiteDatabase, since: number) =>
 // Exercises inside a workout
 export const listWorkoutExercises = (db: SQLiteDatabase, workoutId: string) =>
   db.getAllAsync<WorkoutExercise>(
-    `SELECT we.*, e.name FROM workout_exercises we JOIN exercises e ON e.id = we.exercise_id
+    `SELECT we.*, e.name, e.equipment FROM workout_exercises we JOIN exercises e ON e.id = we.exercise_id
      WHERE we.workout_id = ? ORDER BY we.position`,
     workoutId,
   );
@@ -150,3 +152,102 @@ export async function awardSticker(db: SQLiteDatabase, s: { key: string; kind: s
 }
 /** Unticking a set takes back the stickers it earned. */
 export const revokeStickersForSet = (db: SQLiteDatabase, setId: string) => db.runAsync('DELETE FROM stickers WHERE set_id = ?', setId);
+
+// Programs
+
+export type ProgramRow = { id: string; template_id: string; state: string; active: number; started_at: number };
+export async function getActiveProgram(db: SQLiteDatabase): Promise<{ id: string; state: ProgramState } | null> {
+  const r = await db.getFirstAsync<ProgramRow>('SELECT * FROM programs WHERE active = 1 ORDER BY started_at DESC LIMIT 1');
+  return r ? { id: r.id, state: JSON.parse(r.state) as ProgramState } : null;
+}
+export async function startProgram(db: SQLiteDatabase, state: ProgramState) {
+  await db.runAsync('UPDATE programs SET active = 0 WHERE active = 1');
+  const id = newId();
+  await db.runAsync('INSERT INTO programs (id, template_id, state, active, started_at) VALUES (?, ?, ?, 1, ?)', id, state.templateId, JSON.stringify(state), Date.now());
+  return id;
+}
+export const saveProgramState = (db: SQLiteDatabase, id: string, state: ProgramState) =>
+  db.runAsync('UPDATE programs SET state = ? WHERE id = ?', JSON.stringify(state), id);
+export const endProgram = (db: SQLiteDatabase, id: string) => db.runAsync('UPDATE programs SET active = 0 WHERE id = ?', id);
+
+export async function getHomeEquipment(db: SQLiteDatabase): Promise<string[]> {
+  const r = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'home_equipment'");
+  return r ? (JSON.parse(r.value) as string[]) : DEFAULT_HOME;
+}
+
+/** The program's next session, with gym lifts swapped for home ones when training at home. */
+export async function plannedSession(db: SQLiteDatabase, state: ProgramState, location: 'gym' | 'home'): Promise<(Session & { swapped: Record<string, string> }) | null> {
+  const t = getTemplate(state.templateId);
+  if (!t) return null;
+  const unit = await getUnit(db);
+  const s = nextSession(t, state, unit);
+  const swapped: Record<string, string> = {};
+  if (location === 'home') {
+    const lib = await db.getAllAsync<Exercise>('SELECT id, name, muscle, pattern, equipment FROM exercises');
+    const have = await getHomeEquipment(db);
+    s.exercises = s.exercises.map((p) => {
+      const ex = lib.find((x) => x.id === p.exerciseId);
+      const sw = ex ? swapFor(ex, lib, have) : null;
+      if (!sw || sw.id === p.exerciseId) return p;
+      swapped[sw.id] = p.exerciseId;
+      // A swapped lift has its own weight history: start from what the program remembers for it, if anything.
+      const w = state.weights[sw.id] ?? 0;
+      return { exerciseId: sw.id, plan: `${p.plan.replace(/ at .*of TM \d+/, '')} (home swap for ${ex!.name})`, sets: p.sets.map((x) => ({ ...x, weight: w })) };
+    });
+  }
+  return { ...s, swapped };
+}
+
+/** Creates the workout for the program's next day and fills in every planned set. */
+export async function startProgramWorkout(db: SQLiteDatabase, programId: string, state: ProgramState, location: 'gym' | 'home') {
+  const s = await plannedSession(db, state, location);
+  if (!s) throw new Error('Unknown program');
+  const t = getTemplate(state.templateId)!;
+  const id = newId();
+  await db.runAsync(
+    'INSERT INTO workouts (id, title, location, started_at, program_id, program_day) VALUES (?, ?, ?, ?, ?, ?)',
+    id, `${s.title} · ${t.name}`, location, Date.now(), programId, state.dayIndex,
+  );
+  for (const ex of s.exercises) {
+    const weId = await addExerciseToWorkout(db, id, ex.exerciseId);
+    await db.runAsync('UPDATE workout_exercises SET plan = ? WHERE id = ?', ex.plan, weId);
+    for (const set of ex.sets) await addSet(db, weId, set.kind, set.weight, set.reps);
+  }
+  return id;
+}
+
+/** On finishing a program workout: apply progression once and move to the next day. */
+export async function completeProgramWorkout(db: SQLiteDatabase, workoutId: string) {
+  const w = await db.getFirstAsync<{ program_id: string | null; program_day: number | null; program_advanced: number }>(
+    'SELECT program_id, program_day, program_advanced FROM workouts WHERE id = ?', workoutId);
+  if (!w?.program_id || w.program_advanced) return;
+  const prog = await getActiveProgram(db);
+  if (!prog || prog.id !== w.program_id || prog.state.dayIndex !== w.program_day) return;
+  const t = getTemplate(prog.state.templateId);
+  if (!t) return;
+  const rows = await db.getAllAsync<{ exercise_id: string; kind: SetRow['kind']; weight: number; reps: number; done: number }>(
+    `SELECT we.exercise_id, s.kind, s.weight, s.reps, s.done FROM sets s JOIN workout_exercises we ON we.id = s.workout_exercise_id WHERE we.workout_id = ?`, workoutId);
+  const next = advance(t, prog.state, rows.map((r) => ({ exerciseId: r.exercise_id, kind: r.kind, weight: r.weight, reps: r.reps, done: r.done === 1 })), await getUnit(db));
+  await saveProgramState(db, prog.id, next);
+  await db.runAsync('UPDATE workouts SET program_advanced = 1 WHERE id = ?', workoutId);
+}
+
+export async function skipProgramDay(db: SQLiteDatabase, programId: string, state: ProgramState) {
+  const t = getTemplate(state.templateId);
+  if (t) await saveProgramState(db, programId, skipDay(t, state, await getUnit(db)));
+}
+
+/** Best estimated 1RM and most recent top working weight for an exercise, for prefilling a program. */
+export async function liftSnapshot(db: SQLiteDatabase, exerciseId: string): Promise<{ e1rm: number; lastTop: number }> {
+  const rows = await db.getAllAsync<{ weight: number; reps: number; started_at: number }>(
+    `SELECT s.weight, s.reps, w.started_at FROM sets s JOIN workout_exercises we ON we.id = s.workout_exercise_id
+     JOIN workouts w ON w.id = we.workout_id WHERE we.exercise_id = ? AND s.done = 1 AND s.kind != 'warmup' AND s.weight > 0 AND s.reps > 0`,
+    exerciseId);
+  if (!rows.length) return { e1rm: 0, lastTop: 0 };
+  const e1rm = Math.max(...rows.map((r) => (r.reps === 1 ? r.weight : r.weight * (1 + r.reps / 30))));
+  const lastDay = Math.max(...rows.map((r) => r.started_at));
+  const lastTop = Math.max(...rows.filter((r) => r.started_at === lastDay).map((r) => r.weight));
+  return { e1rm, lastTop };
+}
+export const exerciseNames = async (db: SQLiteDatabase) =>
+  Object.fromEntries((await db.getAllAsync<{ id: string; name: string }>('SELECT id, name FROM exercises')).map((r) => [r.id, r.name]));

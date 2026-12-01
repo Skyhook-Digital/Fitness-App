@@ -3,7 +3,8 @@ import { useSQLiteContext } from '../../db/sqlite';
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getProfile, getUnit, setSetting, setUnit } from '../../db/queries';
+import { getHomeEquipment, getProfile, getUnit, setSetting, setUnit } from '../../db/queries';
+import { HOME_EQUIPMENT_CHOICES } from '../../lib/swaps';
 import { Chip, Title } from '../../ui/kit';
 import { C, F } from '../../ui/theme';
 
@@ -12,11 +13,18 @@ export default function Settings() {
   const [unit, setU] = useState<'lb' | 'kg'>('lb');
   const [bw, setBw] = useState('');
   const [sex, setSex] = useState<'male' | 'female' | null>(null);
+  const [equip, setEquip] = useState<string[]>([]);
   useFocusEffect(useCallback(() => {
     getUnit(db).then(setU);
     getProfile(db).then((p) => { setBw(p.bodyweight ? String(p.bodyweight) : ''); setSex(p.sex); });
+    getHomeEquipment(db).then(setEquip);
   }, [db]));
   const choose = async (u: 'lb' | 'kg') => { await setUnit(db, u); setU(u); };
+  const toggleEquip = async (x: string) => {
+    const next = equip.includes(x) ? equip.filter((e) => e !== x) : [...equip, x];
+    await setSetting(db, 'home_equipment', JSON.stringify(next));
+    setEquip(next);
+  };
   const pickSex = async (x: 'male' | 'female') => { await setSetting(db, 'sex', x); setSex(x); };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.rubber }} edges={['top']}>
@@ -40,6 +48,15 @@ export default function Settings() {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Chip title="Male" active={sex === 'male'} onPress={() => pickSex('male')} />
           <Chip title="Female" active={sex === 'female'} onPress={() => pickSex('female')} />
+        </View>
+
+        <Text style={h}>Home equipment</Text>
+        <Text style={p}>Program days marked Home swap each lift for one you can do with this. Bodyweight is always on.</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {HOME_EQUIPMENT_CHOICES.map((x) => (
+            <Chip key={x} title={x[0].toUpperCase() + x.slice(1) + (x === 'dumbbell' || x === 'kettlebell' || x === 'band' ? 's' : '')}
+              active={x === 'bodyweight' || equip.includes(x)} onPress={() => x !== 'bodyweight' && toggleEquip(x)} />
+          ))}
         </View>
       </ScrollView>
     </SafeAreaView>

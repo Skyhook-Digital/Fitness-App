@@ -3,8 +3,9 @@ import { useSQLiteContext } from '../../db/sqlite';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getActiveWorkout, getUnit, listWorkoutsSince, startWorkout, type Workout, type WorkoutSummary } from '../../db/queries';
-import { ChalkButton, s as k, Stamp, Title } from '../../ui/kit';
+import { getActiveProgram, getActiveWorkout, getUnit, listWorkoutsSince, startProgramWorkout, startWorkout, type Workout, type WorkoutSummary } from '../../db/queries';
+import { getTemplate, type ProgramState } from '../../lib/programs';
+import { ChalkButton, Chip, s as k, Stamp, Title } from '../../ui/kit';
 import { C, F } from '../../ui/theme';
 
 const DAY = 86_400_000;
@@ -15,6 +16,7 @@ export default function Logbook() {
   const [rows, setRows] = useState<WorkoutSummary[]>([]);
   const [active, setActive] = useState<Workout | null>(null);
   const [unit, setUnit] = useState<'lb' | 'kg'>('lb');
+  const [prog, setProg] = useState<{ id: string; state: ProgramState } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const now = new Date(nowMs);
 
@@ -27,6 +29,7 @@ export default function Logbook() {
         setRows(await listWorkoutsSince(db, new Date(d.getFullYear(), d.getMonth(), 1).getTime() - 60 * DAY));
         setActive(await getActiveWorkout(db));
         setUnit(await getUnit(db));
+        setProg(await getActiveProgram(db));
       })();
     }, [db]),
   );
@@ -39,8 +42,17 @@ export default function Logbook() {
   const grid = Array.from({ length: 35 }, (_, i) => gridStart + i * DAY);
   const trainedOn = new Set(rows.map((r) => { const d = new Date(r.started_at); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }));
 
+  const tpl = prog ? getTemplate(prog.state.templateId) : undefined;
+  const nextDay = tpl && prog ? tpl.days[prog.state.dayIndex % tpl.days.length].name : null;
+
   const start = async () => {
     if (active) return router.push(`/workout/${active.id}`);
+    const id = prog && nextDay
+      ? await startProgramWorkout(db, prog.id, prog.state, 'gym')
+      : await startWorkout(db, `${now.toLocaleString(undefined, { weekday: 'short' })} workout`);
+    router.push(`/workout/${id}`);
+  };
+  const startEmpty = async () => {
     const id = await startWorkout(db, `${now.toLocaleString(undefined, { weekday: 'short' })} workout`);
     router.push(`/workout/${id}`);
   };
@@ -88,7 +100,12 @@ export default function Logbook() {
         )}
       </ScrollView>
       <View style={st.dock}>
-        <ChalkButton title={active ? 'Resume workout' : 'Start workout'} onPress={start} />
+        {!active && nextDay ? (
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 }}>
+            <Chip title="Empty workout" onPress={startEmpty} />
+          </View>
+        ) : null}
+        <ChalkButton title={active ? 'Resume workout' : nextDay ? `Start ${nextDay}` : 'Start workout'} onPress={start} />
       </View>
     </SafeAreaView>
   );
