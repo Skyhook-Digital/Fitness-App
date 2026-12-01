@@ -1,0 +1,218 @@
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { formVideoUrl } from '../../db/exercises';
+import {
+  addSet, deleteSet, deleteWorkout, exerciseHistory, finishWorkout, getUnit, getWorkout, listSets, listWorkoutExercises,
+  removeWorkoutExercise, setDone, toLogged, updateSet, updateWorkout, type SetRow, type Workout, type WorkoutExercise,
+} from '../../db/queries';
+import { checkPR, backoffFrom, warmupRamp, type SetKind } from '../../lib/strength';
+import { Barbell } from '../../ui/Barbell';
+import { ChalkButton, Chip, s as k, Stamp } from '../../ui/kit';
+import { Led, mmss } from '../../ui/Led';
+import { C, F } from '../../ui/theme';
+
+/** Wall-clock time `sec` seconds from now. Kept outside the component so render stays pure. */
+const nowPlus = (sec: number) => Date.now() + sec * 1000;
+const REST: Record<SetKind, number> = { warmup: 60, main: 180, backoff: 120 };
+type Block = WorkoutExercise & { sets: SetRow[] };
+
+export default function WorkoutScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const db = useSQLiteContext();
+  const [w, setW] = useState<Workout | null>(null);
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [unit, setUnit] = useState<'lb' | 'kg'>('lb');
+  const [prs, setPrs] = useState<Record<string, string>>({});
+  const [restEnd, setRestEnd] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  const load = useCallback(async () => {
+    const wk = await getWorkout(db, id);
+    setW(wk);
+    setUnit(await getUnit(db));
+    const wes = await listWorkoutExercises(db, id);
+    setBlocks(await Promise.all(wes.map(async (we) => ({ ...we, sets: await listSets(db, we.id) }))));
+  }, [db, id]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (!w) return <View style={{ flex: 1, backgroundColor: C.rubber }} />;
+  const live = !w.ended_at;
+  const rest = restEnd ? (restEnd - now) / 1000 : null;
+
+  const toggle = async (b: Block, set: SetRow) => {
+    const done = set.done !== 1;
+    await setDone(db, set.id, done);
+    if (done) {
+      const hist = (await exerciseHistory(db, b.exercise_id)).filter((h) => h.id !== set.id);
+      const r = checkPR({ ...toLogged(set), done: true }, hist.map(toLogged));
+      if (r.repPR || r.e1rmPR) setPrs((p) => ({ ...p, [set.id]: r.repPR ? `${set.reps}RM PR` : 'e1RM PR' }));
+      if (live) setRestEnd(nowPlus(REST[set.kind]));
+    } else {
+      setPrs(({ [set.id]: _, ...p }) => p);
+    }
+    load();
+  };
+
+  const add = async (b: Block, kind: SetKind) => {
+    const mains = b.sets.filter((x) => x.kind === 'main');
+    const top = mains.reduce<SetRow | null>((a, x) => (!a || x.weight > a.weight ? x : a), null);
+    if (kind === 'warmup') {
+      if (!top || top.weight <= 0) return Alert.alert('Add a main set first', 'Warm-ups are built from your working weight.');
+      for (const x of warmupRamp(top.weight, unit)) await addSet(db, b.id, 'warmup', x.weight, x.reps);
+    } else if (kind === 'backoff') {
+      const base = top ?? { weight: 0, reps: 5 };
+      const last = b.sets.filter((x) => x.kind === 'backoff').at(-1);
+      const x = last ? { weight: last.weight, reps: last.reps } : backoffFrom(base, unit);
+      await addSet(db, b.id, 'backoff', x.weight, x.reps);
+    } else {
+      const last = mains.at(-1);
+      await addSet(db, b.id, 'main', last?.weight ?? 0, last?.reps ?? 5);
+    }
+    load();
+  };
+
+  const finish = () =>
+    Alert.alert('Finish workout?', 'You can still edit it from the logbook.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Finish', onPress: async () => { await finishWorkout(db, id); router.back(); } },
+    ]);
+  const discard = () =>
+    Alert.alert('Delete this workout?', 'All its sets are removed. This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => { await deleteWorkout(db, id); router.back(); } },
+    ]);
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.rubber }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Stack.Screen options={{ headerRight: () => <Led text={rest !== null && rest > 0 ? mmss(rest) : mmss((now - w.started_at) / 1000)} size={18} /> }} />
+      <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 140 }} keyboardShouldPersistTaps="handled">
+        <TextInput
+          defaultValue={w.title}
+          onEndEditing={(e) => updateWorkout(db, id, e.nativeEvent.text || w.title, w.location)}
+          style={st.title}
+          accessibilityLabel="Workout name"
+        />
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12, alignItems: 'center' }}>
+          <Chip title="Gym" active={w.location === 'gym'} onPress={async () => { await updateWorkout(db, id, w.title, 'gym'); load(); }} />
+          <Chip title="Home" active={w.location === 'home'} onPress={async () => { await updateWorkout(db, id, w.title, 'home'); load(); }} />
+          <Text style={st.meta}>{rest !== null && rest > 0 ? 'Resting' : live ? 'Elapsed' : 'Finished'}</Text>
+        </View>
+
+        {blocks.map((b) => (
+          <View key={b.id} style={[k.card, { marginBottom: 12, paddingHorizontal: 8 }]}>
+            <View style={st.exHead}>
+              <Pressable onPress={() => router.push(`/exercise/${b.exercise_id}`)} style={{ flex: 1 }}>
+                <Text style={st.exName}>{b.name}</Text>
+              </Pressable>
+              <Chip title="▶ How to" onPress={() => Linking.openURL(formVideoUrl(b.name))} />
+            </View>
+            {(['warmup', 'main', 'backoff'] as SetKind[]).map((kind) => {
+              const rows = b.sets.filter((x) => x.kind === kind);
+              if (!rows.length) return null;
+              return (
+                <View key={kind}>
+                  <Text style={st.grp}>{kind === 'warmup' ? 'Warm-up' : kind === 'main' ? 'Main sets' : 'Back-off'}</Text>
+                  {rows.map((x, i) => (
+                    <SetLine key={x.id} set={x} label={kind === 'warmup' ? `W${i + 1}` : kind === 'backoff' ? `B${i + 1}` : `${i + 1}`}
+                      unit={unit} pr={prs[x.id]} onToggle={() => toggle(b, x)}
+                      onSave={async (f) => { await updateSet(db, x.id, f); load(); }}
+                      onDelete={async () => { await deleteSet(db, x.id); load(); }} />
+                  ))}
+                </View>
+              );
+            })}
+            <View style={st.actions}>
+              <Chip title="+ Warm-ups" onPress={() => add(b, 'warmup')} />
+              <Chip title="+ Set" onPress={() => add(b, 'main')} />
+              <Chip title="+ Back-off" onPress={() => add(b, 'backoff')} />
+              <Chip title="Remove" onPress={() => Alert.alert(`Remove ${b.name}?`, 'Its sets in this workout are deleted.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Remove', style: 'destructive', onPress: async () => { await removeWorkoutExercise(db, b.id); load(); } },
+              ])} />
+            </View>
+          </View>
+        ))}
+
+        <Chip title="+ Add exercise" onPress={() => router.push({ pathname: '/pick-exercise', params: { workoutId: id } })} />
+        <Pressable onPress={discard} style={{ marginTop: 28, alignSelf: 'flex-start' }}>
+          <Text style={{ color: C.dim, fontFamily: F.body }}>Delete workout</Text>
+        </Pressable>
+      </ScrollView>
+      {live ? (
+        <View style={st.dock}><ChalkButton title="Finish workout" onPress={finish} /></View>
+      ) : null}
+    </KeyboardAvoidingView>
+  );
+}
+
+type Fields = { weight: number; reps: number; rpe: number | null; note: string | null };
+function SetLine({ set, label, unit, pr, onToggle, onSave, onDelete }: {
+  set: SetRow; label: string; unit: 'lb' | 'kg'; pr?: string;
+  onToggle: () => void; onSave: (f: Fields) => void; onDelete: () => void;
+}) {
+  const [weight, setWeight] = useState(String(set.weight || ''));
+  const [reps, setReps] = useState(String(set.reps || ''));
+  const [rpe, setRpe] = useState(set.rpe != null ? String(set.rpe) : '');
+  const [note, setNote] = useState(set.note ?? '');
+  const [showNote, setShowNote] = useState(!!set.note);
+  const save = () => onSave({
+    weight: Number(weight) || 0, reps: Math.round(Number(reps) || 0),
+    rpe: rpe ? Math.min(10, Number(rpe)) : null, note: note.trim() || null,
+  });
+  const warm = set.kind === 'warmup';
+  return (
+    <View style={{ opacity: warm && set.done ? 0.45 : 1 }}>
+      <Pressable onLongPress={() => Alert.alert('Delete set?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: onDelete }])}
+        style={[st.set, !set.done && !warm && st.setOpen]}>
+        <Text style={st.idx}>{label}</Text>
+        <TextInput value={weight} onChangeText={setWeight} onEndEditing={save} keyboardType="decimal-pad" style={[st.in, { width: 58 }]} accessibilityLabel={`Set ${label} weight`} selectTextOnFocus />
+        <Text style={st.x}>×</Text>
+        <TextInput value={reps} onChangeText={setReps} onEndEditing={save} keyboardType="number-pad" style={[st.in, { width: 36 }]} accessibilityLabel={`Set ${label} reps`} selectTextOnFocus />
+        {warm ? <View style={{ width: 40 }} /> : (
+          <TextInput value={rpe} onChangeText={setRpe} onEndEditing={save} placeholder="RPE" placeholderTextColor={C.dim} keyboardType="decimal-pad" style={[st.in, st.rpe]} accessibilityLabel={`Set ${label} RPE`} />
+        )}
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          {pr ? <Stamp text={pr.toUpperCase()} size={11} /> : <Barbell weight={Number(weight) || 0} unit={unit} width={74} height={24} />}
+        </View>
+        <Pressable onPress={() => setShowNote((v) => !v)} hitSlop={8} accessibilityLabel="Note">
+          <Text style={[st.noteBtn, note ? { color: C.chalk } : null]}>✎</Text>
+        </Pressable>
+        <Pressable onPress={onToggle} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: set.done === 1 }}>
+          <View style={[st.tick, set.done === 1 && st.tickOn]}>{set.done === 1 ? <Text style={st.tickMark}>✓</Text> : null}</View>
+        </Pressable>
+      </Pressable>
+      {showNote ? (
+        <TextInput value={note} onChangeText={setNote} onEndEditing={save} placeholder="How did it feel? (voice notes come in Phase 3)" placeholderTextColor={C.dim}
+          style={st.note} multiline />
+      ) : null}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  title: { color: C.ink, fontFamily: F.display, fontSize: 28, textTransform: 'uppercase', paddingVertical: 4 },
+  meta: { color: C.steel, fontFamily: F.body, fontSize: 13, marginLeft: 'auto' },
+  exHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, marginBottom: 4 },
+  exName: { color: C.ink, fontFamily: F.display, fontSize: 20, textTransform: 'uppercase' },
+  grp: { color: C.steel, fontFamily: F.bodySemi, fontSize: 12, marginTop: 8, marginBottom: 2, paddingHorizontal: 4 },
+  set: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 4, borderRadius: 8 },
+  setOpen: { backgroundColor: C.cardHi },
+  idx: { width: 26, color: C.steel, fontFamily: F.semi, fontSize: 14 },
+  in: { color: C.ink, fontFamily: F.bold, fontSize: 19, textAlign: 'right', paddingVertical: 4, paddingHorizontal: 4, borderRadius: 6, backgroundColor: '#18191b' },
+  rpe: { width: 40, fontSize: 15, textAlign: 'center' },
+  x: { color: C.steel, fontFamily: F.semi, fontSize: 15 },
+  noteBtn: { color: C.dim, fontSize: 18, paddingHorizontal: 4 },
+  tick: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: '#46474b', alignItems: 'center', justifyContent: 'center' },
+  tickOn: { backgroundColor: C.chalk, borderColor: C.chalk },
+  tickMark: { color: '#111', fontWeight: '800', fontSize: 15 },
+  note: { marginLeft: 30, marginRight: 4, marginBottom: 4, color: C.chalk, fontFamily: F.body, fontSize: 14, fontStyle: 'italic', backgroundColor: '#18191b', borderRadius: 6, padding: 8 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10, paddingHorizontal: 4 },
+  dock: { position: 'absolute', left: 16, right: 16, bottom: 24 },
+});
