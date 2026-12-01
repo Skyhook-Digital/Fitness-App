@@ -24,3 +24,13 @@ The app is built ready for these. Until they exist, sign-in and Premium run in p
   and annual subscriptions (`ironlog_premium_monthly`, `ironlog_premium_annual`).
 - RevenueCat account to connect both stores; wire it into `src/lib/purchases.ts`.
 - Prices in `src/lib/purchases.ts` are placeholders: $4.99 Basic, $9.99/month, $59.99/year.
+
+## 5. Creator codes and creator spaces
+- Each creator gets a code (like FORGE20) and their own page: their colour, bio, programs, videos and code.
+- The two creators in the app now are made-up samples. Real ones will live in a Supabase `creators`
+  table so you can add a creator or change their page without shipping an app update.
+- The discount itself has to go through the stores: App Store Connect "offer codes" and Google Play
+  "promo codes" (or RevenueCat offerings). The app records which creator's code was used, so you
+  can see who brought in each subscriber and pay creators a cut.
+- Next step when you're ready: a simple creator dashboard (sign-ups and earnings per code) and a
+  form where creators set up their own page.

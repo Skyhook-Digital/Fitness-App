@@ -59,6 +59,8 @@ export default function RootLayout() {
             <Stack.Screen name="premium" options={{ title: 'PREMIUM', presentation: 'modal' }} />
             <Stack.Screen name="stickers" options={{ title: 'STICKER BOOK' }} />
             <Stack.Screen name="community" options={{ title: 'COMMUNITY' }} />
+            <Stack.Screen name="creators" options={{ title: 'CREATORS' }} />
+            <Stack.Screen name="creator/[slug]" options={{ title: 'CREATOR' }} />
           </Stack>
         </SQLiteProvider>
       </Suspense>

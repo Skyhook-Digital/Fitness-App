@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { getSetting, setSetting } from '../db/queries';
+import { creatorByCode, discounted, type Creator } from '../lib/creators';
 import { useSQLiteContext } from '../db/sqlite';
 import { BASIC_PRICE, buyPremium, PRODUCTS, restorePurchases, storeConnected } from '../lib/purchases';
 import { ChalkButton, Stamp, Title } from '../ui/kit';
@@ -20,6 +22,18 @@ export default function Premium() {
   const db = useSQLiteContext();
   const [pick, setPick] = useState<'annual' | 'monthly'>('annual');
   const [msg, setMsg] = useState<string | null>(null);
+  const [creator, setCreator] = useState<Creator | null>(null);
+  const [codeText, setCodeText] = useState('');
+  const [codeMsg, setCodeMsg] = useState<string | null>(null);
+  useEffect(() => { getSetting(db, 'promo_code').then((c) => setCreator((c && creatorByCode(c)) || null)); }, [db]);
+
+  const applyCode = async () => {
+    const c = creatorByCode(codeText);
+    if (!c) return setCodeMsg('That code is not valid. Check the spelling.');
+    await setSetting(db, 'promo_code', c.code);
+    await setSetting(db, 'creator', c.slug);
+    setCreator(c); setCodeMsg(null); setCodeText('');
+  };
 
   const buy = async () => {
     await buyPremium(db, pick);
@@ -52,13 +66,36 @@ export default function Premium() {
             <Pressable key={k} onPress={() => setPick(k)} accessibilityRole="radio" accessibilityState={{ selected: on }}
               style={{ flex: 1, borderRadius: 12, padding: 14, backgroundColor: on ? C.chalk : C.card, borderWidth: 2, borderColor: on ? C.chalk : '#2f3033' }}>
               <Text style={{ color: on ? '#111' : C.steel, fontFamily: F.bodySemi, fontSize: 13, textTransform: 'uppercase' }}>{k}</Text>
-              <Text style={{ color: on ? '#111' : C.ink, fontFamily: F.display, fontSize: 30 }}>{p.price}</Text>
+              {creator ? <Text style={{ color: on ? '#555' : C.dim, fontFamily: F.bold, fontSize: 16, textDecorationLine: 'line-through' }}>{p.price}</Text> : null}
+              <Text style={{ color: on ? '#111' : C.ink, fontFamily: F.display, fontSize: 30 }}>{creator ? discounted(p.price, creator.discount) : p.price}</Text>
               <Text style={{ color: on ? '#333' : C.steel, fontFamily: F.body, fontSize: 13 }}>per {p.per}</Text>
-              {'note' in p ? <Text style={{ color: C.red, fontFamily: F.bold, fontSize: 14, marginTop: 4 }}>{p.note}</Text> : null}
+              {'note' in p && !creator ? <Text style={{ color: C.red, fontFamily: F.bold, fontSize: 14, marginTop: 4 }}>{p.note}</Text> : null}
             </Pressable>
           );
         })}
       </View>
+
+      {creator ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 8 }}>
+          <View style={{ width: 6, alignSelf: 'stretch', borderRadius: 3, backgroundColor: creator.accent }} />
+          <Text style={{ flex: 1, color: C.chalk, fontFamily: F.bodyMed, fontSize: 14 }}>
+            {creator.code}: {creator.discount}% off from {creator.name}
+          </Text>
+          <Pressable onPress={async () => { await setSetting(db, 'promo_code', ''); setCreator(null); }}>
+            <Text style={{ color: C.steel, fontFamily: F.body, fontSize: 13 }}>Remove</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+          <TextInput value={codeText} onChangeText={setCodeText} onSubmitEditing={applyCode} autoCapitalize="characters" autoCorrect={false}
+            placeholder="Creator code" placeholderTextColor={C.dim} accessibilityLabel="Creator code"
+            style={{ flex: 1, height: 44, borderRadius: 10, backgroundColor: C.card, color: C.ink, paddingHorizontal: 12, fontFamily: F.bold, fontSize: 17, letterSpacing: 1 }} />
+          <Pressable onPress={applyCode} style={{ height: 44, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: '#3a3b3f', justifyContent: 'center' }}>
+            <Text style={{ color: C.ink, fontFamily: F.bodySemi, fontSize: 15 }}>Apply</Text>
+          </Pressable>
+        </View>
+      )}
+      {codeMsg ? <Text style={{ color: C.red, fontFamily: F.bodyMed, fontSize: 13, marginTop: 6 }}>{codeMsg}</Text> : null}
 
       <ChalkButton title="Start Premium" onPress={buy} style={{ marginTop: 18 }} />
       <Text style={{ color: C.dim, fontFamily: F.body, fontSize: 12, marginTop: 10, lineHeight: 17 }}>

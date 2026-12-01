@@ -105,6 +105,10 @@ export default function Train() {
           <Text style={st.ex}>{prog ? 'Switch to another program' : 'Browse pre-built programs'}</Text>
           <Text style={st.plan}>5/3/1, Push / Pull / Legs, Upper / Lower and a beginner program, with weights worked out for you.</Text>
         </Pressable>
+        <Pressable onPress={() => router.push('/creators')} style={({ pressed }) => [st.browse, pressed && { opacity: 0.7 }]}>
+          <Text style={st.ex}>Creator programs</Text>
+          <Text style={st.plan}>Programs and videos from the lifters you follow.</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
