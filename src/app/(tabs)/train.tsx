@@ -7,6 +7,7 @@ import {
   startProgramWorkout, startRoutineWorkout, type Routine, type Workout,
 } from '../../db/queries';
 import { useSQLiteContext } from '../../db/sqlite';
+import { CREATORS } from '../../lib/creators';
 import { getTemplate, type ProgramState, type Session } from '../../lib/programs';
 import { ask } from '../../ui/ask';
 import { ChalkButton, Chip, s as k, Title } from '../../ui/kit';
@@ -54,6 +55,21 @@ export default function Train() {
     <SafeAreaView style={{ flex: 1, backgroundColor: C.rubber }} edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <Title small="Your routines and programs">Train</Title>
+
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 8 }}>
+          <Text style={st.section}>Creators</Text>
+          <Chip title="See all" onPress={() => router.push('/creators')} />
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          {CREATORS.map((c) => (
+            <Pressable key={c.slug} onPress={() => router.push(`/creator/${c.slug}`)} accessibilityRole="button"
+              style={({ pressed }) => [k.card, { width: 200, borderTopWidth: 5, borderTopColor: c.accent, opacity: pressed ? 0.8 : 1 }]}>
+              <Text style={[st.ex, { fontFamily: F.display, fontSize: 20, textTransform: 'uppercase' }]} numberOfLines={1}>{c.name}</Text>
+              <Text style={st.plan} numberOfLines={1}>{c.handle}</Text>
+              <Text style={[st.plan, { color: C.chalk, marginTop: 4 }]} numberOfLines={1}>{c.programs[0]?.name}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
 
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 8 }}>
           <Text style={st.section}>My routines</Text>
@@ -104,10 +120,6 @@ export default function Train() {
         <Pressable onPress={() => router.push('/programs')} style={({ pressed }) => [st.browse, pressed && { opacity: 0.7 }]}>
           <Text style={st.ex}>{prog ? 'Switch to another program' : 'Browse pre-built programs'}</Text>
           <Text style={st.plan}>5/3/1, Push / Pull / Legs, Upper / Lower and a beginner program, with weights worked out for you.</Text>
-        </Pressable>
-        <Pressable onPress={() => router.push('/creators')} style={({ pressed }) => [st.browse, pressed && { opacity: 0.7 }]}>
-          <Text style={st.ex}>Creator programs</Text>
-          <Text style={st.plan}>Programs and videos from the lifters you follow.</Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>

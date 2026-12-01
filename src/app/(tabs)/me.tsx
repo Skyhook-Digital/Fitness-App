@@ -57,6 +57,11 @@ export default function Me() {
           <Text style={{ color: C.steel, fontFamily: F.body, fontSize: 14, marginRight: 8 }}>{stickers} earned</Text>
           <Text style={arrow}>›</Text>
         </Pressable>
+        <Pressable onPress={() => router.push('/creators')} style={[row, { marginTop: 10 }]} accessibilityRole="button">
+          <Text style={{ flex: 1, color: C.ink, fontFamily: F.bodySemi, fontSize: 16 }}>Creators</Text>
+          <Text style={{ color: C.steel, fontFamily: F.body, fontSize: 14, marginRight: 8 }}>Programs and codes</Text>
+          <Text style={arrow}>›</Text>
+        </Pressable>
         <Pressable onPress={() => router.push('/community')} style={[row, { marginTop: 10 }]} accessibilityRole="button">
           <Text style={{ flex: 1, color: C.ink, fontFamily: F.bodySemi, fontSize: 16 }}>Community</Text>
           <Text style={{ color: C.steel, fontFamily: F.body, fontSize: 14, marginRight: 8 }}>Coming soon</Text>
