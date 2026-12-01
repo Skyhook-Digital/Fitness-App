@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
+import { useSQLiteContext } from '../../db/sqlite';
 import { useCallback, useState } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -32,7 +32,7 @@ export default function Settings() {
         <Text style={h}>Strength levels</Text>
         <Text style={p}>Your bodyweight and sex rate each main lift from Beginner to Elite. Stays on this phone.</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <TextInput value={bw} onChangeText={setBw} onEndEditing={() => setSetting(db, 'bodyweight', String(Number(bw) || 0))}
+          <TextInput value={bw} onChangeText={setBw} onBlur={() => setSetting(db, 'bodyweight', String(Number(bw) || 0))}
             keyboardType="decimal-pad" placeholder="Bodyweight" placeholderTextColor={C.dim} accessibilityLabel="Bodyweight"
             style={{ width: 130, height: 44, borderRadius: 10, backgroundColor: C.card, color: C.ink, paddingHorizontal: 12, fontFamily: F.bold, fontSize: 18 }} />
           <Text style={{ color: C.steel, fontFamily: F.body }}>{unit}</Text>

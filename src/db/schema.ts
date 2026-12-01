@@ -1,4 +1,4 @@
-import type { SQLiteDatabase } from 'expo-sqlite';
+import type { SQLiteDatabase } from './sqlite';
 import { EXERCISES } from './exercises';
 
 const DATABASE_VERSION = 2;

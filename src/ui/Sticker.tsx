@@ -1,15 +1,15 @@
 import { Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { platesPerSide } from '../lib/plates';
 import { C, F } from './theme';
 
-const KIND_COLOR: Record<string, string> = { 'rep-pr': C.red, 'e1rm-pr': C.red, level: '#f2c418', 'first-workout': C.chalk };
+// PRs are competition red, plate milestones the blue of a 45 / 20 kg plate, level-ups yellow.
+const KIND_COLOR: Record<string, string> = { 'rep-pr': C.red, 'e1rm-pr': C.red, milestone: '#2459c9', level: '#f2c418', 'first-workout': C.chalk };
 
 /** A die-cut vinyl sticker: thick white edge, coloured face, big number, slight tilt. */
-export function StickerView({ kind, title, subtitle, weight, size = 150, tilt = -6, unit = 'lb' }: {
+export function StickerView({ kind, title, subtitle, weight, size = 150, tilt = -6 }: {
   kind: string; title: string; subtitle?: string; weight?: number | null; size?: number; tilt?: number; unit?: 'lb' | 'kg';
 }) {
-  const face = kind === 'milestone' && weight ? platesPerSide(weight, unit).plates[0]?.color ?? C.red : KIND_COLOR[kind] ?? C.red;
+  const face = KIND_COLOR[kind] ?? C.red;
   const dark = face === C.chalk || face === '#f2c418' || face === '#e9e7e2';
   const ink = dark ? '#111' : '#fff';
   const r = size / 2;

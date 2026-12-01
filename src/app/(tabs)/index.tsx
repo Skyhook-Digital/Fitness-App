@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
+import { useSQLiteContext } from '../../db/sqlite';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +17,6 @@ export default function Logbook() {
   const [unit, setUnit] = useState<'lb' | 'kg'>('lb');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const now = new Date(nowMs);
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
 
   useFocusEffect(
     useCallback(() => {
@@ -34,8 +33,11 @@ export default function Logbook() {
 
   const weekAgo = nowMs - 7 * DAY;
   const week = rows.filter((r) => r.started_at >= weekAgo);
-  const trainedDays = new Set(rows.filter((r) => r.started_at >= monthStart).map((r) => new Date(r.started_at).getDate()));
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  // Last five weeks, Monday first, ending this week.
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const gridStart = today - (((now.getDay() + 6) % 7) + 28) * DAY;
+  const grid = Array.from({ length: 35 }, (_, i) => gridStart + i * DAY);
+  const trainedOn = new Set(rows.map((r) => { const d = new Date(r.started_at); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }));
 
   const start = async () => {
     if (active) return router.push(`/workout/${active.id}`);
@@ -46,13 +48,19 @@ export default function Logbook() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.rubber }} edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
-        <Title small={monthName(now)}>Logbook</Title>
+        <Title small={`${monthName(now)} · last 5 weeks`}>Logbook</Title>
         <View style={st.cal}>
-          {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
-            <View key={d} style={[st.day, trainedDays.has(d) && st.dayOn, d === now.getDate() && st.today]}>
-              <Text style={[st.dayText, trainedDays.has(d) && { color: '#fff' }]}>{d}</Text>
-            </View>
-          ))}
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <Text key={`h${i}`} style={st.dow}>{d}</Text>)}
+          {grid.map((t) => {
+            const on = trainedOn.has(t);
+            return (
+              <View key={t} style={st.cell}>
+                <View style={[st.day, on && st.dayOn, t === today && st.today, t > today && { opacity: 0.3 }]}>
+                  <Text style={[st.dayText, on && { color: '#fff' }]}>{new Date(t).getDate()}</Text>
+                </View>
+              </View>
+            );
+          })}
         </View>
         <View style={st.sum}>
           <Stat n={week.length} label="sessions this week" />
@@ -94,7 +102,9 @@ const Stat = ({ n, label }: { n: number | string; label: string }) => (
 );
 
 const st = StyleSheet.create({
-  cal: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12, marginBottom: 14 },
+  cal: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12, marginBottom: 14 },
+  dow: { width: `${100 / 7}%`, textAlign: 'center', color: C.dim, fontFamily: F.bodySemi, fontSize: 11, marginBottom: 4 },
+  cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 3 },
   day: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: '#333', alignItems: 'center', justifyContent: 'center' },
   dayOn: { backgroundColor: C.red, borderColor: C.red },
   today: { borderColor: C.chalk },

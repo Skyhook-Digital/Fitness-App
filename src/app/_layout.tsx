@@ -2,11 +2,11 @@ import { Barlow_400Regular, Barlow_500Medium, Barlow_600SemiBold } from '@expo-g
 import {
   BarlowCondensed_600SemiBold, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold, useFonts,
 } from '@expo-google-fonts/barlow-condensed';
-import { Stack } from 'expo-router';
-import { SQLiteProvider } from 'expo-sqlite';
+import { router, Stack } from 'expo-router';
+import { SQLiteProvider } from '../db/sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { Suspense } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
 import { migrate } from '../db/schema';
 import { C, F } from '../ui/theme';
 
@@ -16,12 +16,19 @@ const Loading = () => (
   </View>
 );
 
+const WebBack = () => (
+  <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={10} style={{ paddingHorizontal: 12 }}>
+    <Text style={{ color: C.ink, fontFamily: F.bodySemi, fontSize: 16 }}>‹ Back</Text>
+  </Pressable>
+);
+
 export default function RootLayout() {
-  const [loaded] = useFonts({
+  // Web preview ships its fonts in the page itself, so it loads none here.
+  const [loaded, fontError] = useFonts(Platform.OS === 'web' ? {} : {
     BarlowCondensed_600SemiBold, BarlowCondensed_700Bold, BarlowCondensed_800ExtraBold,
     Barlow_400Regular, Barlow_500Medium, Barlow_600SemiBold,
   });
-  if (!loaded) return <Loading />;
+  if (!loaded && !fontError && Platform.OS !== 'web') return <Loading />;
   return (
     <Suspense fallback={<Loading />}>
       <SQLiteProvider databaseName="ironlog.db" onInit={migrate} useSuspense>
@@ -32,6 +39,8 @@ export default function RootLayout() {
             headerTintColor: C.ink,
             headerTitleStyle: { fontFamily: F.display, fontSize: 20 },
             contentStyle: { backgroundColor: C.rubber },
+            // The web preview has no system back arrow image, so it gets a text one.
+            ...(Platform.OS === 'web' ? { headerLeft: WebBack } : {}),
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

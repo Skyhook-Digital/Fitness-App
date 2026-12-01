@@ -23,19 +23,18 @@ export function stickersForSet(opts: {
   exerciseId: string; exerciseName: string; weight: number; reps: number; unit: Unit;
   pr: PRResult; priorBest: number; ownedKeys: Set<string>; date: number;
 }): Sticker[] {
-  const { exerciseId, exerciseName, weight, reps, unit, pr, priorBest, ownedKeys, date } = opts;
+  const { exerciseId, exerciseName, weight, reps, unit, pr, priorBest, ownedKeys } = opts;
   const out: Sticker[] = [];
-  const day = new Date(date).toISOString().slice(0, 10);
   if (pr.repPR) {
-    out.push({ key: `rep-pr:${exerciseId}:${reps}:${weight}`, kind: 'rep-pr', title: `${reps}RM PR`, subtitle: `${exerciseName} · ${weight} × ${reps} · ${day}`, weight });
+    out.push({ key: `rep-pr:${exerciseId}:${reps}:${weight}`, kind: 'rep-pr', title: `${reps}RM PR`, subtitle: `${exerciseName} · ${weight} × ${reps}`, weight });
   } else if (pr.e1rmPR) {
-    out.push({ key: `e1rm-pr:${exerciseId}:${weight}x${reps}`, kind: 'e1rm-pr', title: 'Strength PR', subtitle: `${exerciseName} · ${weight} × ${reps} · ${day}`, weight });
+    out.push({ key: `e1rm-pr:${exerciseId}:${weight}x${reps}`, kind: 'e1rm-pr', title: 'Strength PR', subtitle: `${exerciseName} · ${weight} × ${reps}`, weight });
   }
   // Highest milestone crossed by this set that wasn't reached before.
   const crossed = MILESTONES[unit].filter((m) => weight >= m && priorBest < m && !ownedKeys.has(`milestone:${exerciseId}:${m}`));
   const top = crossed.at(-1);
   if (top !== undefined) {
-    out.push({ key: `milestone:${exerciseId}:${top}`, kind: 'milestone', title: plateWord(top, unit).toUpperCase(), subtitle: `First ${top} ${unit} ${exerciseName.toLowerCase()} · ${day}`, weight: top });
+    out.push({ key: `milestone:${exerciseId}:${top}`, kind: 'milestone', title: plateWord(top, unit).toUpperCase(), subtitle: `First ${top} ${unit} ${exerciseName.toLowerCase()}`, weight: top });
   }
   return out;
 }
