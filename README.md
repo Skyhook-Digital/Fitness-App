@@ -14,7 +14,9 @@ A logbook app for bodybuilding and powerlifting, by Skyhook. Phone-first (iOS an
   - Gym or home tag per workout.
 - Exercise library: about 75 lifts including strongman events, plus custom lifts; "How to" opens form videos.
 - Progress per lift: estimated 1RM, rep PRs (1, 3, 5, 8, 10), plate-stack chart of recent sessions, notes.
-- Settings: lb or kg.
+- PR celebrations: a new rep PR, strength PR, plate milestone (135, 225, 315, 405…) or level-up shows a congrats screen and adds a sticker to the Sticker book tab. Unticking the set takes the sticker back.
+- Strength levels: with bodyweight and sex set, squat, front squat, bench, deadlift, sumo, overhead press and barbell row are rated Beginner, Novice, Intermediate, Advanced or Elite, with the weight needed for the next level. Standards are Iron Log's own bodyweight-ratio model (`src/lib/levels.ts`).
+- Settings: lb or kg, bodyweight, sex.
 - Everything is stored on the phone in SQLite, so it works with no signal.
 
 ## Run it

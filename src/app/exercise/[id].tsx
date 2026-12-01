@@ -1,10 +1,11 @@
-import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { formVideoUrl } from '../../db/exercises';
-import { exerciseHistory, getExercise, getUnit, toLogged, type Exercise, type HistorySet } from '../../db/queries';
+import { exerciseHistory, getExercise, getProfile, getUnit, toLogged, type Exercise, type HistorySet, type Profile } from '../../db/queries';
+import { hasStandard, LEVELS, strengthLevel } from '../../lib/levels';
 import { platesPerSide } from '../../lib/plates';
 import { countsForPR, estimate1RM, repPRs } from '../../lib/strength';
 import { Chip, s as k } from '../../ui/kit';
@@ -18,11 +19,13 @@ export default function ExerciseProgress() {
   const [ex, setEx] = useState<Exercise | null>(null);
   const [hist, setHist] = useState<HistorySet[]>([]);
   const [unit, setUnit] = useState<'lb' | 'kg'>('lb');
+  const [profile, setProfile] = useState<Profile>({ bodyweight: 0, sex: null });
   useFocusEffect(useCallback(() => {
     (async () => {
       setEx(await getExercise(db, id));
       setHist(await exerciseHistory(db, id));
       setUnit(await getUnit(db));
+      setProfile(await getProfile(db));
     })();
   }, [db, id]));
 
@@ -59,6 +62,7 @@ export default function ExerciseProgress() {
           <Text style={st.chalk}>
             {sessions.length > 1 ? `${current - first >= 0 ? '+' : ''}${Math.round(current - first)} ${unit} since your first session` : 'First session logged'}
           </Text>
+          {hasStandard(id) ? <LevelCard exerciseId={id} e1rm={current} profile={profile} unit={unit} /> : null}
           <PlateChart sessions={recent} unit={unit} />
           <View style={st.prs}>
             {[1, 3, 5, 8, 10].map((r) => (
@@ -81,6 +85,41 @@ export default function ExerciseProgress() {
         </>
       )}
     </ScrollView>
+  );
+}
+
+const LEVEL_COLORS = ['#8d939b', '#1f9a52', '#f2c418', '#2459c9', '#e0261b'];
+
+/** Beginner to Elite, by bodyweight and sex, with the next target. */
+function LevelCard({ exerciseId, e1rm, profile, unit }: { exerciseId: string; e1rm: number; profile: Profile; unit: 'lb' | 'kg' }) {
+  if (!profile.sex || profile.bodyweight <= 0) {
+    return (
+      <Pressable onPress={() => router.push('/settings')} style={[k.card, { marginTop: 12 }]}>
+        <Text style={st.h}>See your strength level</Text>
+        <Text style={st.small}>Add your bodyweight and sex in Settings to rate this lift from Beginner to Elite.</Text>
+      </Pressable>
+    );
+  }
+  const r = strengthLevel(exerciseId, e1rm, profile.bodyweight, profile.sex, unit);
+  if (!r) return null;
+  return (
+    <View style={[k.card, { marginTop: 12 }]}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <Text style={st.h}>{r.level}</Text>
+        <Text style={st.small}>{r.ratio.toFixed(2)} × bodyweight</Text>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 4, marginTop: 6 }}>
+        {LEVELS.map((l, i) => (
+          <View key={l} style={{ flex: 1 }}>
+            <View style={{ height: 8, borderRadius: 2, backgroundColor: i <= r.index ? LEVEL_COLORS[i] : '#2c2d30' }} />
+            <Text style={[st.small, { fontSize: 10, marginTop: 3, color: i === r.index ? C.ink : C.steel }]} numberOfLines={1}>{l}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={[st.chalk, { marginTop: 8 }]}>
+        {r.next ? `${r.next.level} at an estimated max of ${r.next.weight} ${unit}, ${Math.max(0, Math.ceil(r.next.weight - e1rm))} ${unit} to go.` : 'Elite. Top of the chart.'}
+      </Text>
+    </View>
   );
 }
 

@@ -123,3 +123,30 @@ export async function getUnit(db: SQLiteDatabase): Promise<'lb' | 'kg'> {
 }
 export const setUnit = (db: SQLiteDatabase, unit: 'lb' | 'kg') =>
   db.runAsync("INSERT INTO settings (key, value) VALUES ('unit', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", unit);
+
+// Profile (for strength levels)
+export type Profile = { bodyweight: number; sex: 'male' | 'female' | null };
+export async function getProfile(db: SQLiteDatabase): Promise<Profile> {
+  const rows = await db.getAllAsync<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key IN ('bodyweight','sex')");
+  const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  return { bodyweight: Number(m.bodyweight) || 0, sex: m.sex === 'male' || m.sex === 'female' ? m.sex : null };
+}
+export const setSetting = (db: SQLiteDatabase, key: string, value: string) =>
+  db.runAsync('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value);
+
+// Stickers
+export type StickerRow = { key: string; kind: string; title: string; subtitle: string; weight: number | null; exercise_id: string | null; set_id: string | null; earned_at: number };
+export const listStickers = (db: SQLiteDatabase) => db.getAllAsync<StickerRow>('SELECT * FROM stickers ORDER BY earned_at DESC');
+export async function stickerKeys(db: SQLiteDatabase): Promise<Set<string>> {
+  return new Set((await db.getAllAsync<{ key: string }>('SELECT key FROM stickers')).map((r) => r.key));
+}
+/** Saves a sticker; returns false if it was already earned. */
+export async function awardSticker(db: SQLiteDatabase, s: { key: string; kind: string; title: string; subtitle: string; weight?: number }, exerciseId: string, setId: string) {
+  const r = await db.runAsync(
+    'INSERT OR IGNORE INTO stickers (key, kind, title, subtitle, weight, exercise_id, set_id, earned_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    s.key, s.kind, s.title, s.subtitle, s.weight ?? null, exerciseId, setId, Date.now(),
+  );
+  return r.changes > 0;
+}
+/** Unticking a set takes back the stickers it earned. */
+export const revokeStickersForSet = (db: SQLiteDatabase, setId: string) => db.runAsync('DELETE FROM stickers WHERE set_id = ?', setId);

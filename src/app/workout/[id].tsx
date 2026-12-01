@@ -1,13 +1,18 @@
+import * as Haptics from 'expo-haptics';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { formVideoUrl } from '../../db/exercises';
 import {
-  addSet, deleteSet, deleteWorkout, exerciseHistory, finishWorkout, getUnit, getWorkout, listSets, listWorkoutExercises,
-  removeWorkoutExercise, setDone, toLogged, updateSet, updateWorkout, type SetRow, type Workout, type WorkoutExercise,
+  addSet, awardSticker, deleteSet, deleteWorkout, exerciseHistory, finishWorkout, getProfile, getUnit, getWorkout, listSets,
+  listWorkoutExercises, removeWorkoutExercise, revokeStickersForSet, setDone, stickerKeys, toLogged, updateSet, updateWorkout,
+  type SetRow, type Workout, type WorkoutExercise,
 } from '../../db/queries';
-import { checkPR, backoffFrom, warmupRamp, type SetKind } from '../../lib/strength';
+import { strengthLevel } from '../../lib/levels';
+import { stickersForSet, type Sticker } from '../../lib/stickers';
+import { checkPR, backoffFrom, countsForPR, estimate1RM, warmupRamp, type SetKind } from '../../lib/strength';
+import { Celebration } from '../../ui/Celebration';
 import { Barbell } from '../../ui/Barbell';
 import { ChalkButton, Chip, s as k, Stamp } from '../../ui/kit';
 import { Led, mmss } from '../../ui/Led';
@@ -26,6 +31,7 @@ export default function WorkoutScreen() {
   const [unit, setUnit] = useState<'lb' | 'kg'>('lb');
   const [prs, setPrs] = useState<Record<string, string>>({});
   const [restEnd, setRestEnd] = useState<number | null>(null);
+  const [cheering, setCheering] = useState<Sticker[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
@@ -50,12 +56,35 @@ export default function WorkoutScreen() {
     const done = set.done !== 1;
     await setDone(db, set.id, done);
     if (done) {
-      const hist = (await exerciseHistory(db, b.exercise_id)).filter((h) => h.id !== set.id);
-      const r = checkPR({ ...toLogged(set), done: true }, hist.map(toLogged));
+      const hist = (await exerciseHistory(db, b.exercise_id)).filter((h) => h.id !== set.id).map(toLogged);
+      const cand = { ...toLogged(set), done: true };
+      const r = checkPR(cand, hist);
       if (r.repPR || r.e1rmPR) setPrs((p) => ({ ...p, [set.id]: r.repPR ? `${set.reps}RM PR` : 'e1RM PR' }));
       if (live) setRestEnd(nowPlus(REST[set.kind]));
+      if (countsForPR(cand)) {
+        const prior = hist.filter(countsForPR);
+        const earned = stickersForSet({
+          exerciseId: b.exercise_id, exerciseName: b.name, weight: set.weight, reps: set.reps, unit, pr: r,
+          priorBest: Math.max(0, ...prior.map((h) => h.weight)), ownedKeys: await stickerKeys(db), date: nowPlus(0),
+        });
+        const profile = await getProfile(db);
+        if (profile.sex && profile.bodyweight > 0 && prior.length) {
+          const before = strengthLevel(b.exercise_id, Math.max(...prior.map((h) => estimate1RM(h.weight, h.reps))), profile.bodyweight, profile.sex, unit);
+          const after = strengthLevel(b.exercise_id, estimate1RM(set.weight, set.reps), profile.bodyweight, profile.sex, unit);
+          if (before && after && after.index > before.index) {
+            earned.push({ key: `level:${b.exercise_id}:${after.level}`, kind: 'level', title: after.level.toUpperCase(), subtitle: `${b.name} · ${after.level} level` });
+          }
+        }
+        const fresh: Sticker[] = [];
+        for (const st of earned) if (await awardSticker(db, st, b.exercise_id, set.id)) fresh.push(st);
+        if (fresh.length) {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          setCheering(fresh);
+        }
+      }
     } else {
       setPrs(({ [set.id]: _, ...p }) => p);
+      await revokeStickersForSet(db, set.id);
     }
     load();
   };
@@ -148,6 +177,7 @@ export default function WorkoutScreen() {
       {live ? (
         <View style={st.dock}><ChalkButton title="Finish workout" onPress={finish} /></View>
       ) : null}
+      <Celebration stickers={cheering} unit={unit} onClose={() => setCheering([])} />
     </KeyboardAvoidingView>
   );
 }

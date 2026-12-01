@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { EXERCISES } from './exercises';
 
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 /** Runs before the app renders. Each migration step upgrades one version. */
 export async function migrate(db: SQLiteDatabase) {
@@ -61,6 +61,22 @@ export async function migrate(db: SQLiteDatabase) {
       }
     });
     version = 1;
+  }
+
+  if (version === 1) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS stickers (
+        key TEXT PRIMARY KEY NOT NULL,
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        subtitle TEXT NOT NULL,
+        weight REAL,
+        exercise_id TEXT,
+        set_id TEXT,
+        earned_at INTEGER NOT NULL
+      );
+    `);
+    version = 2;
   }
 
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
