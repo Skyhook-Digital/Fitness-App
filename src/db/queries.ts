@@ -251,3 +251,51 @@ export async function liftSnapshot(db: SQLiteDatabase, exerciseId: string): Prom
 }
 export const exerciseNames = async (db: SQLiteDatabase) =>
   Object.fromEntries((await db.getAllAsync<{ id: string; name: string }>('SELECT id, name FROM exercises')).map((r) => [r.id, r.name]));
+
+// Routines: workouts you build yourself and reuse
+export type RoutineSet = { kind: SetKind; weight: number; reps: number };
+export type RoutineExercise = { exerciseId: string; sets: RoutineSet[] };
+export type Routine = { id: string; name: string; exercises: RoutineExercise[]; created_at: number; last_used_at: number | null };
+type RoutineRow = { id: string; name: string; body: string; created_at: number; last_used_at: number | null };
+const toRoutine = (r: RoutineRow): Routine => ({ ...r, exercises: JSON.parse(r.body) as RoutineExercise[] });
+
+export const listRoutines = async (db: SQLiteDatabase) =>
+  (await db.getAllAsync<RoutineRow>('SELECT * FROM routines ORDER BY COALESCE(last_used_at, created_at) DESC')).map(toRoutine);
+export const getRoutine = async (db: SQLiteDatabase, id: string) => {
+  const r = await db.getFirstAsync<RoutineRow>('SELECT * FROM routines WHERE id = ?', id);
+  return r ? toRoutine(r) : null;
+};
+export async function saveRoutine(db: SQLiteDatabase, r: { id?: string; name: string; exercises: RoutineExercise[] }) {
+  const id = r.id ?? newId();
+  await db.runAsync(
+    'INSERT INTO routines (id, name, body, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, body = excluded.body',
+    id, r.name.trim() || 'My routine', JSON.stringify(r.exercises), Date.now(),
+  );
+  return id;
+}
+export const deleteRoutine = (db: SQLiteDatabase, id: string) => db.runAsync('DELETE FROM routines WHERE id = ?', id);
+
+/** Save what you did in a workout as a routine you can repeat. */
+export async function routineFromWorkout(db: SQLiteDatabase, workoutId: string, name: string) {
+  const wes = await listWorkoutExercises(db, workoutId);
+  const exercises: RoutineExercise[] = [];
+  for (const we of wes) {
+    const sets = (await listSets(db, we.id)).filter((s) => s.kind !== 'warmup');
+    exercises.push({ exerciseId: we.exercise_id, sets: sets.map((s) => ({ kind: s.kind, weight: s.weight, reps: s.reps })) });
+  }
+  return saveRoutine(db, { name, exercises });
+}
+
+/** Start a workout from a routine. Weights come from your last session of each lift when you have one. */
+export async function startRoutineWorkout(db: SQLiteDatabase, routine: Routine, location: 'gym' | 'home' = 'gym') {
+  const id = newId();
+  await db.runAsync('INSERT INTO workouts (id, title, location, started_at) VALUES (?, ?, ?, ?)', id, routine.name, location, Date.now());
+  for (const ex of routine.exercises) {
+    const weId = await addExerciseToWorkout(db, id, ex.exerciseId);
+    const last = (await lastSessionSets(db, ex.exerciseId, id)).filter((s) => s.kind === 'main');
+    const lastTop = Math.max(0, ...last.map((s) => s.weight));
+    for (const s of ex.sets) await addSet(db, weId, s.kind, s.kind === 'main' && lastTop ? lastTop : s.weight, s.reps);
+  }
+  await db.runAsync('UPDATE routines SET last_used_at = ? WHERE id = ?', Date.now(), routine.id);
+  return id;
+}

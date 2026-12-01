@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSh
 import { formVideoUrl } from '../../db/exercises';
 import {
   addSet, awardSticker, completeProgramWorkout, deleteSet, deleteWorkout, exerciseHistory, finishWorkout, getProfile, getUnit, getWorkout, listSets,
-  listWorkoutExercises, removeWorkoutExercise, revokeStickersForSet, setDone, stickerKeys, toLogged, updateSet, updateWorkout,
+  listWorkoutExercises, removeWorkoutExercise, revokeStickersForSet, routineFromWorkout, setDone, stickerKeys, toLogged, updateSet, updateWorkout,
   type SetRow, type Workout, type WorkoutExercise,
 } from '../../db/queries';
 import { strengthLevel } from '../../lib/levels';
@@ -177,6 +177,14 @@ export default function WorkoutScreen() {
         ))}
 
         <Chip title="+ Add exercise" onPress={() => router.push({ pathname: '/pick-exercise', params: { workoutId: id } })} />
+        {blocks.length ? (
+          <View style={{ marginTop: 10 }}>
+            <Chip title="Save as routine" onPress={async () => {
+              const rid = await routineFromWorkout(db, id, title.replace(/ · .*/, '') || 'My routine');
+              router.push(`/routine/${rid}`);
+            }} />
+          </View>
+        ) : null}
         <Pressable onPress={discard} style={{ marginTop: 28, alignSelf: 'flex-start' }}>
           <Text style={{ color: C.dim, fontFamily: F.body }}>Delete workout</Text>
         </Pressable>

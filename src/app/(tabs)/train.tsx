@@ -3,28 +3,31 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  endProgram, exerciseNames, getActiveProgram, getActiveWorkout, plannedSession, skipProgramDay, startProgramWorkout,
-  type Workout,
+  endProgram, exerciseNames, getActiveProgram, getActiveWorkout, listRoutines, plannedSession, saveRoutine, skipProgramDay,
+  startProgramWorkout, startRoutineWorkout, type Routine, type Workout,
 } from '../../db/queries';
 import { useSQLiteContext } from '../../db/sqlite';
-import { getTemplate, TEMPLATES, type ProgramState, type Session } from '../../lib/programs';
+import { getTemplate, type ProgramState, type Session } from '../../lib/programs';
 import { ask } from '../../ui/ask';
 import { ChalkButton, Chip, s as k, Title } from '../../ui/kit';
 import { C, F } from '../../ui/theme';
 
-export default function Programs() {
+/** Train: your own routines first; a pre-built program only if you chose one. */
+export default function Train() {
   const db = useSQLiteContext();
   const [prog, setProg] = useState<{ id: string; state: ProgramState } | null>(null);
   const [loc, setLoc] = useState<'gym' | 'home'>('gym');
   const [session, setSession] = useState<(Session & { swapped: Record<string, string> }) | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [live, setLive] = useState<Workout | null>(null);
+  const [routines, setRoutines] = useState<Routine[]>([]);
 
   const load = useCallback(async () => {
     const p = await getActiveProgram(db);
     setProg(p);
     setNames(await exerciseNames(db));
     setLive(await getActiveWorkout(db));
+    setRoutines(await listRoutines(db));
     setSession(p ? await plannedSession(db, p.state, loc) : null);
   }, [db, loc]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -37,13 +40,39 @@ export default function Programs() {
     router.push(`/workout/${id}`);
   };
 
+  const build = async () => {
+    const id = await saveRoutine(db, { name: 'New routine', exercises: [] });
+    router.push(`/routine/${id}`);
+  };
+  const runRoutine = async (r: Routine) => {
+    if (live) return router.push(`/workout/${live.id}`);
+    const id = await startRoutineWorkout(db, r);
+    router.push(`/workout/${id}`);
+  };
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.rubber }} edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-        <Title small={prog ? 'Your program' : 'Pick a program'}>Programs</Title>
+        <Title small="Your routines and programs">Train</Title>
+
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 8 }}>
+          <Text style={st.section}>My routines</Text>
+          <Chip title="+ Build a routine" onPress={build} />
+        </View>
+        {routines.length === 0 ? (
+          <Text style={st.plan}>Build your own workout from the exercise list, or save any logged workout as a routine to repeat it.</Text>
+        ) : routines.map((r) => (
+          <Pressable key={r.id} onPress={() => router.push(`/routine/${r.id}`)} style={({ pressed }) => [k.card, st.routine, pressed && { opacity: 0.8 }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={st.ex}>{r.name}</Text>
+              <Text style={st.plan} numberOfLines={1}>{r.exercises.map((e) => names[e.exerciseId] ?? e.exerciseId).join(', ') || 'No exercises yet'}</Text>
+            </View>
+            {r.exercises.length ? <Chip title="Start" onPress={() => runRoutine(r)} /> : null}
+          </Pressable>
+        ))}
 
         {prog && t && session ? (
-          <View style={[k.card, { marginTop: 14 }]}>
+          <View style={[k.card, { marginTop: 22 }]}>
             <Text style={st.small}>{t.name} · {t.weekCycle ? `cycle ${prog.state.cycle + 1}, week ${prog.state.week + 1}${prog.state.week === 3 ? ' (deload)' : ''}` : `week ${prog.state.week + 1}`}</Text>
             <Text style={st.day}>Next: {session.title}</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginVertical: 10 }}>
@@ -72,21 +101,19 @@ export default function Programs() {
           </View>
         ) : null}
 
-        <Text style={[st.small, { marginTop: 22, marginBottom: 8 }]}>{prog ? 'Switch program' : 'Programs'}</Text>
-        {TEMPLATES.map((tp) => (
-          <Pressable key={tp.id} onPress={() => router.push({ pathname: '/program-setup', params: { template: tp.id } })}
-            style={({ pressed }) => [k.card, { marginBottom: 10 }, pressed && { opacity: 0.8 }]}>
-            <Text style={st.day}>{tp.name}</Text>
-            <Text style={st.small}>{tp.style} · {tp.level} · {tp.daysPerWeek}</Text>
-            <Text style={st.plan}>{tp.summary}</Text>
-          </Pressable>
-        ))}
+        <Pressable onPress={() => router.push('/programs')} style={({ pressed }) => [st.browse, pressed && { opacity: 0.7 }]}>
+          <Text style={st.ex}>{prog ? 'Switch to another program' : 'Browse pre-built programs'}</Text>
+          <Text style={st.plan}>5/3/1, Push / Pull / Legs, Upper / Lower and a beginner program, with weights worked out for you.</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const st = StyleSheet.create({
+  section: { color: C.ink, fontFamily: F.display, fontSize: 20, textTransform: 'uppercase' },
+  routine: { marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  browse: { marginTop: 22, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#3a3b3f', borderStyle: 'dashed' },
   small: { color: C.steel, fontFamily: F.body, fontSize: 13 },
   day: { color: C.ink, fontFamily: F.display, fontSize: 22, textTransform: 'uppercase', marginTop: 2 },
   row: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.line },

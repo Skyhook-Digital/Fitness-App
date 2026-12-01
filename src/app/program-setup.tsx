@@ -40,7 +40,7 @@ export default function ProgramSetup() {
 
   const start = async () => {
     await startProgram(db, tmMode ? newProgram(t.id, nums) : newProgram(t.id, {}, nums));
-    router.replace('/programs');
+    router.replace('/train');
   };
 
   return (

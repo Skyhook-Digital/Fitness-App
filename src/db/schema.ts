@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from './sqlite';
 import { EXERCISES } from './exercises';
 
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 
 async function seedExercises(db: SQLiteDatabase) {
   await db.withTransactionAsync(async () => {
@@ -99,6 +99,19 @@ export async function migrate(db: SQLiteDatabase) {
     `);
     await seedExercises(db); // adds the home exercises
     version = 3;
+  }
+
+  if (version === 3) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS routines (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER
+      );
+    `);
+    version = 4;
   }
 
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
