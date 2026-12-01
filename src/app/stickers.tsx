@@ -1,12 +1,12 @@
 import { useFocusEffect } from 'expo-router';
-import { useSQLiteContext } from '../../db/sqlite';
+import { useSQLiteContext } from '../db/sqlite';
 import { useCallback, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getUnit, listStickers, type StickerRow } from '../../db/queries';
-import { Title } from '../../ui/kit';
-import { StickerView } from '../../ui/Sticker';
-import { C, F } from '../../ui/theme';
+import { getUnit, listStickers, type StickerRow } from '../db/queries';
+import { Title } from '../ui/kit';
+import { StickerView } from '../ui/Sticker';
+import { C, F } from '../ui/theme';
 
 /** Every sticker you've earned, like a gym bag covered in them. */
 export default function StickerBook() {
@@ -15,7 +15,7 @@ export default function StickerBook() {
   const [unit, setUnit] = useState<'lb' | 'kg'>('lb');
   useFocusEffect(useCallback(() => { listStickers(db).then(setRows); getUnit(db).then(setUnit); }, [db]));
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.rubber }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.rubber }} edges={[]}>
       <FlatList
         data={rows}
         keyExtractor={(x) => x.key}

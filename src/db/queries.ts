@@ -136,6 +136,20 @@ export async function getProfile(db: SQLiteDatabase): Promise<Profile> {
 export const setSetting = (db: SQLiteDatabase, key: string, value: string) =>
   db.runAsync('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value);
 
+export async function getSetting(db: SQLiteDatabase, key: string): Promise<string | null> {
+  return (await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', key))?.value ?? null;
+}
+/** How the lifter chose to train at sign-up. Programs show up only for 'program'. */
+export type TrainStyle = 'own' | 'program' | 'log';
+export type Plan = 'basic' | 'premium';
+export async function getPlan(db: SQLiteDatabase): Promise<Plan> {
+  return (await getSetting(db, 'plan')) === 'premium' ? 'premium' : 'basic';
+}
+/** Wipes everything on this phone: used by Delete account. Exercises reseed on next launch. */
+export async function wipeLocalData(db: SQLiteDatabase) {
+  await db.execAsync('DELETE FROM sets; DELETE FROM workout_exercises; DELETE FROM workouts; DELETE FROM stickers; DELETE FROM programs; DELETE FROM routines; DELETE FROM settings; DELETE FROM exercises WHERE is_custom = 1;');
+}
+
 // Stickers
 export type StickerRow = { key: string; kind: string; title: string; subtitle: string; weight: number | null; exercise_id: string | null; set_id: string | null; earned_at: number };
 export const listStickers = (db: SQLiteDatabase) => db.getAllAsync<StickerRow>('SELECT * FROM stickers ORDER BY earned_at DESC');

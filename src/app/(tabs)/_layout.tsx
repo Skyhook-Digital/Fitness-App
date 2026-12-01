@@ -1,5 +1,9 @@
+import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { getSetting } from '../../db/queries';
+import { useSQLiteContext } from '../../db/sqlite';
 import { C, F } from '../../ui/theme';
 
 const Bar = ({ focused }: { focused: boolean }) => (
@@ -7,6 +11,12 @@ const Bar = ({ focused }: { focused: boolean }) => (
 );
 
 export default function TabsLayout() {
+  const db = useSQLiteContext();
+  // First launch goes to the welcome screen (sign in or skip), then the two setup questions.
+  const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  useEffect(() => { getSetting(db, 'onboarded').then((v) => setOnboarded(!!v)); }, [db]);
+  if (onboarded === null) return <View style={{ flex: 1, backgroundColor: C.rubber }} />;
+  if (!onboarded) return <Redirect href="/welcome" />;
   return (
     <Tabs
       screenOptions={{
@@ -20,9 +30,9 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Log' }} />
       <Tabs.Screen name="train" options={{ title: 'Train' }} />
-      <Tabs.Screen name="exercises" options={{ title: 'Exercises' }} />
-      <Tabs.Screen name="stickers" options={{ title: 'Stickers' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      <Tabs.Screen name="coach" options={{ title: 'Coach' }} />
+      <Tabs.Screen name="exercises" options={{ title: 'Lifts' }} />
+      <Tabs.Screen name="me" options={{ title: 'Me' }} />
     </Tabs>
   );
 }

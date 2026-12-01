@@ -94,7 +94,7 @@ const LEVEL_COLORS = ['#8d939b', '#1f9a52', '#f2c418', '#2459c9', '#e0261b'];
 function LevelCard({ exerciseId, e1rm, profile, unit }: { exerciseId: string; e1rm: number; profile: Profile; unit: 'lb' | 'kg' }) {
   if (!profile.sex || profile.bodyweight <= 0) {
     return (
-      <Pressable onPress={() => router.push('/settings')} style={[k.card, { marginTop: 12 }]}>
+      <Pressable onPress={() => router.push('/me')} style={[k.card, { marginTop: 12 }]}>
         <Text style={st.h}>See your strength level</Text>
         <Text style={st.small}>Add your bodyweight and sex in Settings to rate this lift from Beginner to Elite.</Text>
       </Pressable>
