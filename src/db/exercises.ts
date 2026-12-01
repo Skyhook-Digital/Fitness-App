@@ -88,6 +88,16 @@ export const EXERCISES: SeedExercise[] = [
   e('farmers-carry', "Farmer's carry", 'Grip', 'carry', 'strongman'),
   e('atlas-stone', 'Atlas stone', 'Full body', 'hinge', 'strongman'),
   e('sandbag-carry', 'Sandbag carry', 'Full body', 'carry', 'strongman'),
+  // Olympic weightlifting
+  e('snatch', 'Snatch', 'Full body', 'olympic', 'barbell'),
+  e('power-snatch', 'Power snatch', 'Full body', 'olympic', 'barbell'),
+  e('clean-and-jerk', 'Clean and jerk', 'Full body', 'olympic', 'barbell'),
+  e('power-clean', 'Power clean', 'Full body', 'olympic', 'barbell'),
+  e('hang-clean', 'Hang clean', 'Full body', 'olympic', 'barbell'),
+  e('push-jerk', 'Push jerk', 'Shoulders', 'vertical-push', 'barbell'),
+  e('overhead-squat', 'Overhead squat', 'Quads', 'squat', 'barbell'),
+  e('snatch-pull', 'Snatch pull', 'Back', 'hinge', 'barbell'),
+  e('clean-pull', 'Clean pull', 'Back', 'hinge', 'barbell'),
   // Home options (dumbbells, bands, bodyweight)
   e('bodyweight-squat', 'Bodyweight squat', 'Quads', 'squat', 'bodyweight'),
   e('db-front-squat', 'Dumbbell front squat', 'Quads', 'squat', 'dumbbell'),

@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { exerciseNames, getSetting, saveRoutine, setSetting } from '../../db/queries';
 import { useSQLiteContext } from '../../db/sqlite';
-import { getCreator, type CreatorProgram } from '../../lib/creators';
+import { CREATOR_DISCOUNT, disciplineLabel, getCreator, type CreatorProgram } from '../../lib/creators';
 import { ChalkButton, Chip } from '../../ui/kit';
 import { C, F } from '../../ui/theme';
 
@@ -53,7 +53,7 @@ export default function CreatorSpace() {
       <View style={{ backgroundColor: C.bg, padding: 20, borderBottomWidth: 6, borderBottomColor: c.accent }}>
         <Text style={{ color: c.accent, fontFamily: F.bodySemi, fontSize: 13 }}>{c.handle}</Text>
         <Text style={{ color: C.ink, fontFamily: F.display, fontSize: 40, lineHeight: 42, textTransform: 'uppercase' }}>{c.name}</Text>
-        <Text style={{ color: C.steel, fontFamily: F.body, fontSize: 13 }}>{c.tagline}</Text>
+        <Text style={{ color: C.steel, fontFamily: F.body, fontSize: 13 }}>{disciplineLabel(c.discipline)} · {c.tagline}</Text>
         <Text style={{ color: C.chalk, fontFamily: F.body, fontSize: 15, lineHeight: 22, marginTop: 10 }}>{c.bio}</Text>
         <View style={{ flexDirection: 'row', marginTop: 12 }}>
           <Chip title={follows ? 'Following' : 'Follow'} active={follows} onPress={follow} />
@@ -64,7 +64,7 @@ export default function CreatorSpace() {
         <View style={{ backgroundColor: C.card, borderRadius: 12, padding: 14, borderLeftWidth: 6, borderLeftColor: c.accent }}>
           <Text style={{ color: C.steel, fontFamily: F.bodySemi, fontSize: 12 }}>CREATOR CODE</Text>
           <Text style={{ color: C.ink, fontFamily: F.display, fontSize: 32, letterSpacing: 2 }}>{c.code}</Text>
-          <Text style={{ color: C.chalk, fontFamily: F.body, fontSize: 14 }}>{c.discount}% off Premium</Text>
+          <Text style={{ color: C.chalk, fontFamily: F.body, fontSize: 14 }}>{CREATOR_DISCOUNT}% off Premium</Text>
           {applied
             ? <Text style={{ color: c.accent, fontFamily: F.bold, fontSize: 16, marginTop: 10 }}>Code applied</Text>
             : <ChalkButton title="Use this code" onPress={apply} style={{ marginTop: 12, height: 48 }} />}

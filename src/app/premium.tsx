@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { getSetting, setSetting } from '../db/queries';
-import { creatorByCode, discounted, type Creator } from '../lib/creators';
+import { CREATOR_DISCOUNT, creatorByCode, discounted, type Creator } from '../lib/creators';
 import { useSQLiteContext } from '../db/sqlite';
 import { BASIC_PRICE, buyPremium, PRODUCTS, restorePurchases, storeConnected } from '../lib/purchases';
 import { ChalkButton, Stamp, Title } from '../ui/kit';
@@ -67,7 +67,7 @@ export default function Premium() {
               style={{ flex: 1, borderRadius: 12, padding: 14, backgroundColor: on ? C.chalk : C.card, borderWidth: 2, borderColor: on ? C.chalk : '#2f3033' }}>
               <Text style={{ color: on ? '#111' : C.steel, fontFamily: F.bodySemi, fontSize: 13, textTransform: 'uppercase' }}>{k}</Text>
               {creator ? <Text style={{ color: on ? '#555' : C.dim, fontFamily: F.bold, fontSize: 16, textDecorationLine: 'line-through' }}>{p.price}</Text> : null}
-              <Text style={{ color: on ? '#111' : C.ink, fontFamily: F.display, fontSize: 30 }}>{creator ? discounted(p.price, creator.discount) : p.price}</Text>
+              <Text style={{ color: on ? '#111' : C.ink, fontFamily: F.display, fontSize: 30 }}>{creator ? discounted(p.price) : p.price}</Text>
               <Text style={{ color: on ? '#333' : C.steel, fontFamily: F.body, fontSize: 13 }}>per {p.per}</Text>
               {'note' in p && !creator ? <Text style={{ color: C.red, fontFamily: F.bold, fontSize: 14, marginTop: 4 }}>{p.note}</Text> : null}
             </Pressable>
@@ -79,7 +79,7 @@ export default function Premium() {
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 8 }}>
           <View style={{ width: 6, alignSelf: 'stretch', borderRadius: 3, backgroundColor: creator.accent }} />
           <Text style={{ flex: 1, color: C.chalk, fontFamily: F.bodyMed, fontSize: 14 }}>
-            {creator.code}: {creator.discount}% off from {creator.name}
+            {creator.code}: {CREATOR_DISCOUNT}% off from {creator.name}
           </Text>
           <Pressable onPress={async () => { await setSetting(db, 'promo_code', ''); setCreator(null); }}>
             <Text style={{ color: C.steel, fontFamily: F.body, fontSize: 13 }}>Remove</Text>

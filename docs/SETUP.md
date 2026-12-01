@@ -26,7 +26,7 @@ The app is built ready for these. Until they exist, sign-in and Premium run in p
 - Prices in `src/lib/purchases.ts` are placeholders: $4.99 Basic, $9.99/month, $59.99/year.
 
 ## 5. Creator codes and creator spaces
-- Each creator gets a code (like FORGE20) and their own page: their colour, bio, programs, videos and code.
+- Every creator gets the same discount (CREATOR_DISCOUNT in src/lib/creators.ts, now 20%) and is tagged by discipline: powerlifting, bodybuilding, strongman, Olympic lifting or home gym. Each gets a code (like FORGE) and their own page: their colour, bio, programs, videos and code.
 - The two creators in the app now are made-up samples. Real ones will live in a Supabase `creators`
   table so you can add a creator or change their page without shipping an app update.
 - The discount itself has to go through the stores: App Store Connect "offer codes" and Google Play

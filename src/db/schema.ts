@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from './sqlite';
 import { EXERCISES } from './exercises';
 
-const DATABASE_VERSION = 4;
+const DATABASE_VERSION = 5;
 
 async function seedExercises(db: SQLiteDatabase) {
   await db.withTransactionAsync(async () => {
@@ -112,6 +112,11 @@ export async function migrate(db: SQLiteDatabase) {
       );
     `);
     version = 4;
+  }
+
+  if (version === 4) {
+    await seedExercises(db); // adds the Olympic lifts
+    version = 5;
   }
 
   await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);

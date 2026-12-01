@@ -7,7 +7,7 @@ import {
   startProgramWorkout, startRoutineWorkout, type Routine, type Workout,
 } from '../../db/queries';
 import { useSQLiteContext } from '../../db/sqlite';
-import { CREATORS } from '../../lib/creators';
+import { CREATORS, disciplineLabel } from '../../lib/creators';
 import { getTemplate, type ProgramState, type Session } from '../../lib/programs';
 import { ask } from '../../ui/ask';
 import { ChalkButton, Chip, s as k, Title } from '../../ui/kit';
@@ -64,8 +64,8 @@ export default function Train() {
           {CREATORS.map((c) => (
             <Pressable key={c.slug} onPress={() => router.push(`/creator/${c.slug}`)} accessibilityRole="button"
               style={({ pressed }) => [k.card, { width: 200, borderTopWidth: 5, borderTopColor: c.accent, opacity: pressed ? 0.8 : 1 }]}>
+              <Text style={{ color: c.accent, fontFamily: F.bodySemi, fontSize: 11, textTransform: 'uppercase' }}>{disciplineLabel(c.discipline)}</Text>
               <Text style={[st.ex, { fontFamily: F.display, fontSize: 20, textTransform: 'uppercase' }]} numberOfLines={1}>{c.name}</Text>
-              <Text style={st.plan} numberOfLines={1}>{c.handle}</Text>
               <Text style={[st.plan, { color: C.chalk, marginTop: 4 }]} numberOfLines={1}>{c.programs[0]?.name}</Text>
             </Pressable>
           ))}
